@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>調音器｜吉他・烏克麗麗</title>
+  <meta name="description" content="吉他與烏克麗麗調音器，支援特殊調弦與自訂調弦，可離線使用。">
+  <meta name="theme-color" content="#0f1115">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <h1>調音器</h1>
+      <label class="a4">A4 <input id="a4" type="number" inputmode="decimal" min="400" max="480" step="0.5" value="440" aria-label="A4 參考音高（Hz）"> Hz</label>
+    </header>
+
+    <section class="picker">
+      <select id="tuningSelect" aria-label="選擇調弦"></select>
+      <div class="row">
+        <button id="btnNew" class="btn small" type="button">＋ 新增調弦</button>
+        <button id="btnEdit" class="btn small" type="button">編輯</button>
+        <button id="btnDelete" class="btn small danger" type="button">刪除</button>
+      </div>
+    </section>
+
+    <section class="meter" aria-live="polite">
+      <div class="note"><span id="noteName">–</span><sup id="noteOct"></sup></div>
+      <div class="hz"><span id="hz">– –</span> Hz　<span id="centsText">0</span> cents</div>
+      <div class="bar" id="bar" role="img" aria-label="音準指示">
+        <div class="zone"></div>
+        <div class="tick t-50"></div><div class="tick t-25"></div><div class="tick t0"></div><div class="tick t25"></div><div class="tick t50"></div>
+        <div class="needle" id="needle"></div>
+      </div>
+      <div class="scale"><span>−50</span><span>0</span><span>+50</span></div>
+      <div id="status" class="status idle">請開始調音</div>
+      <div id="target" class="target"></div>
+    </section>
+
+    <section class="strings">
+      <div class="row between">
+        <h2>琴弦（由低到高，點選可鎖定）</h2>
+        <button id="btnAuto" class="chip on" type="button" aria-pressed="true">自動偵測</button>
+      </div>
+      <div id="stringRow" class="string-row"></div>
+    </section>
+
+    <button id="btnMic" class="btn primary" type="button">開始調音</button>
+    <p id="msg" class="msg" role="status"></p>
+  </main>
+
+  <dialog id="editor">
+    <form method="dialog" id="editorForm">
+      <h2 id="editorTitle">新增調弦</h2>
+      <label class="field">名稱
+        <input id="edName" type="text" maxlength="30" placeholder="例如：Open D DADF♯AD" required>
+      </label>
+      <div class="field">琴弦（由低到高）</div>
+      <div id="edStrings"></div>
+      <div class="row">
+        <button type="button" id="edAdd" class="btn small">＋ 加一條弦</button>
+      </div>
+      <p id="edErr" class="msg err"></p>
+      <div class="row end">
+        <button type="button" id="edCancel" class="btn">取消</button>
+        <button type="submit" id="edSave" class="btn primary">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="pitch.js"></script>
+  <script src="tuning.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
