@@ -6,6 +6,8 @@
   var FRAME_MS = 50, FFT = 8192, MEDIAN_N = 5, IN_TUNE = 3, OUT_TUNE = 5;
   var SEMI_LABELS = ['C', 'C♯/D♭', 'D', 'D♯/E♭', 'E', 'F', 'F♯/G♭', 'G', 'G♯/A♭', 'A', 'A♯/B♭', 'B'];
 
+  var clear = function (el) { while (el.firstChild) el.removeChild(el.firstChild); };
+
   // ---------- 狀態與儲存 ----------
   var state = { a4: 440, selected: 'gtr-std', custom: [] };
   try {
@@ -13,9 +15,10 @@
     if (saved && typeof saved === 'object') {
       if (isFinite(saved.a4) && saved.a4 >= 400 && saved.a4 <= 480) state.a4 = +saved.a4;
       if (Array.isArray(saved.custom)) state.custom = saved.custom.filter(function (c) {
-        return c && typeof c.id === 'string' && typeof c.name === 'string' && Array.isArray(c.strings) && c.strings.length &&
-          c.strings.every(function (m) { return isFinite(m) && m >= 12 && m <= 96; });
-      });
+        return c && typeof c.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(c.id) && typeof c.name === 'string' &&
+          Array.isArray(c.strings) && c.strings.length && c.strings.length <= 12 &&
+          c.strings.every(function (m) { return Number.isInteger(m) && m >= 12 && m <= 96; });
+      }).slice(0, 100).map(function (c) { return { id: c.id, name: c.name.slice(0, 30), strings: c.strings.slice() }; });
       if (typeof saved.selected === 'string') state.selected = saved.selected;
     }
   } catch (e) { /* localStorage 不可用就用預設值 */ }
@@ -35,7 +38,7 @@
   function renderSelect() {
     var l = allTunings(), groups = {}, order = [];
     l.forEach(function (t) { if (!groups[t.group]) { groups[t.group] = []; order.push(t.group); } groups[t.group].push(t); });
-    sel.innerHTML = '';
+    clear(sel);
     order.forEach(function (g) {
       var og = document.createElement('optgroup'); og.label = g;
       groups[g].forEach(function (t) {
@@ -50,10 +53,16 @@
   }
   var doneSet = {};
   function renderStrings() {
-    var t = current(); stringRow.innerHTML = '';
+    var t = current(); clear(stringRow);
     t.strings.forEach(function (m, i) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'sbtn'; b.dataset.i = i;
-      b.innerHTML = '<span>' + T.name(m) + '</span><small>' + T.octave(m) + '・' + T.freqOf(m, state.a4).toFixed(1) + '</small>';
+      var num = document.createElement('span'); num.className = 'snum'; num.textContent = String(t.strings.length - i);
+      var note = document.createElement('span'); note.className = 'snote';
+      var nm = document.createElement('span'); nm.textContent = T.name(m);
+      var oc = document.createElement('small'); oc.textContent = String(T.octave(m));
+      note.append(nm, oc);
+      var hz = document.createElement('small'); hz.className = 'shz'; hz.textContent = T.freqOf(m, state.a4).toFixed(1);
+      b.append(num, note, hz);
       b.addEventListener('click', function () {
         if (lockedIdx === i) { lockedIdx = null; setAuto(true); } else { lockedIdx = i; setAuto(false); }
         resetReading(); paintStrings();
@@ -74,6 +83,13 @@
     auto = v; if (v) lockedIdx = null;
     $('btnAuto').classList.toggle('on', v); $('btnAuto').setAttribute('aria-pressed', v);
   }
+  function stepA4(d) {
+    var v = parseFloat(a4in.value); if (!(v >= 400 && v <= 480)) v = 440;
+    a4in.value = Math.min(480, Math.max(400, Math.round(v) + d));
+    a4in.dispatchEvent(new Event('change'));
+  }
+  $('a4Down').addEventListener('click', function () { stepA4(-1); });
+  $('a4Up').addEventListener('click', function () { stepA4(1); });
   $('btnAuto').addEventListener('click', function () { setAuto(true); resetReading(); paintStrings(); });
   sel.addEventListener('change', function () {
     state.selected = sel.value; save(); lockedIdx = null; setAuto(true); doneSet = {};
@@ -96,7 +112,7 @@
     var oc = document.createElement('select'); oc.setAttribute('aria-label', '八度');
     for (var k = 0; k <= 6; k++) { var o2 = document.createElement('option'); o2.value = k; o2.textContent = '八度 ' + k; oc.appendChild(o2); }
     n.value = ((midi % 12) + 12) % 12; oc.value = Math.min(6, Math.max(0, Math.floor(midi / 12) - 1));
-    var x = document.createElement('button'); x.type = 'button'; x.className = 'btn x'; x.textContent = '✕'; x.setAttribute('aria-label', '移除這條弦');
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'btn x'; x.textContent = '\u2715'; x.setAttribute('aria-label', '移除這條弦');
     x.addEventListener('click', function () { if (edStrings.children.length > 1) { r.remove(); renumber(); } });
     r.append(idx, n, oc, x); edStrings.appendChild(r); renumber();
   }
@@ -105,18 +121,30 @@
     editingId = isNew ? null : t.id;
     $('editorTitle').textContent = isNew ? '新增調弦' : '編輯調弦';
     $('edName').value = isNew ? '' : t.name; $('edErr').textContent = '';
-    edStrings.innerHTML = ''; t.strings.forEach(addEdRow);
+    clear(edStrings); t.strings.forEach(addEdRow);
     dlg.showModal();
   }
   $('btnNew').addEventListener('click', function () { openEditor(current(), true); });
   $('btnEdit').addEventListener('click', function () { var t = current(); if (!t.preset) openEditor(t, false); });
   $('btnDelete').addEventListener('click', function () {
     var t = current(); if (t.preset) return;
-    if (!confirm('確定要刪除「' + t.name + '」嗎？')) return;
+    askDelete(t.name).then(function (yes) { if (yes) doDelete(t); });
+  });
+  function askDelete(name) {
+    var d = $('confirmDlg');
+    $('confirmText').textContent = '確定要刪除「' + name + '」嗎？';
+    if (!d.showModal) return Promise.resolve(window.confirm($('confirmText').textContent));
+    d.returnValue = '';
+    return new Promise(function (res) {
+      d.addEventListener('close', function () { res(d.returnValue === 'ok'); }, { once: true });
+      d.showModal();
+    });
+  }
+  function doDelete(t) {
     state.custom = state.custom.filter(function (c) { return c.id !== t.id; });
     state.selected = 'gtr-std'; save(); lockedIdx = null; setAuto(true); doneSet = {};
     renderSelect(); renderStrings(); applyDetectorRange(); resetReading();
-  });
+  }
   $('edAdd').addEventListener('click', function () {
     if (edStrings.children.length >= 12) { $('edErr').textContent = '最多 12 條弦'; return; }
     var last = edStrings.lastElementChild, m = 64;
@@ -155,15 +183,32 @@
   }
   function showIdle() {
     meter.className = 'meter';
-    $('noteName').textContent = lockedIdx != null ? T.name(current().strings[lockedIdx]) : '–';
+    $('noteName').textContent = lockedIdx != null ? T.name(current().strings[lockedIdx]) : '';
     $('noteOct').textContent = lockedIdx != null ? T.octave(current().strings[lockedIdx]) : '';
     $('hz').textContent = '– –'; $('centsText').textContent = '0';
-    needle.style.left = '50%';
+    setNeedle(0);
     var st = $('status'); st.className = 'status idle';
     st.textContent = listening ? (lockedIdx != null ? '請彈第 ' + (current().strings.length - lockedIdx) + ' 弦' : '請彈一條空弦') : '請開始調音';
-    $('target').textContent = '';
+    $('target').textContent = '—';
     paintStrings();
   }
+  // 指針：目標角度 + rAF 阻尼追蹤，讀數跳動時仍平順
+  var needleTarget = 0, needleCur = 0, needleRaf = 0, needleLast = 0;
+  var reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function needleApply() { needle.style.transform = 'rotate(' + (needleCur * 1.3).toFixed(3) + 'deg)'; }
+  function needleStep(ts) {
+    var dt = needleLast ? Math.min(64, ts - needleLast) : 16; needleLast = ts;
+    var k = 1 - Math.exp(-dt / 70);
+    needleCur += (needleTarget - needleCur) * k;
+    if (Math.abs(needleTarget - needleCur) < 0.02) { needleCur = needleTarget; needleApply(); needleRaf = 0; needleLast = 0; return; }
+    needleApply(); needleRaf = requestAnimationFrame(needleStep);
+  }
+  function setNeedle(c) {
+    needleTarget = c;
+    if (reduceMotion) { needleCur = c; needleApply(); return; }
+    if (!needleRaf) needleRaf = requestAnimationFrame(needleStep);
+  }
+
   function median(a) { var b = a.slice().sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
 
   function onFrame(buf, sr, now) {
@@ -179,7 +224,7 @@
     $('noteName').textContent = T.name(m); $('noteOct').textContent = T.octave(m);
     $('hz').textContent = freq.toFixed(1);
     $('centsText').textContent = (cents > 0 ? '+' : '') + cents.toFixed(1);
-    needle.style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%';
+    setNeedle(Math.max(-50, Math.min(50, cents)));
     $('target').textContent = '目標 ' + T.label(m) + '・' + T.freqOf(m, state.a4).toFixed(2) + ' Hz';
     var a = Math.abs(cents);
     inTune = inTune ? a <= OUT_TUNE : a <= IN_TUNE;
@@ -214,7 +259,7 @@
     analyser = ctx.createAnalyser(); analyser.fftSize = FFT; analyser.smoothingTimeConstant = 0;
     src.connect(analyser); // 不接到喇叭，避免回授
     listening = true; lastGood = 0; applyDetectorRange(); resetReading();
-    btn.textContent = '停止'; btn.classList.add('live');
+    $('btnMicLabel').textContent = '停止'; btn.classList.add('live');
     var s = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
     msg.className = 'msg';
     msg.textContent = '取樣率 ' + ctx.sampleRate + ' Hz' + (s.echoCancellation === false && s.noiseSuppression === false && s.autoGainControl === false ? '，已關閉回音消除／降噪／自動增益。' : '（注意：瀏覽器可能仍有開啟音訊處理，會影響準度）');
@@ -226,7 +271,7 @@
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
     if (ctx) ctx.close(); ctx = null; analyser = null;
     if (wake) { try { wake.release(); } catch (e) {} wake = null; }
-    btn.textContent = '開始調音'; btn.classList.remove('live');
+    $('btnMicLabel').textContent = '開始調音'; btn.classList.remove('live');
     if (!keepMsg) { msg.className = 'msg'; msg.textContent = ''; }
     resetReading();
   }
@@ -235,6 +280,11 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { if (listening) { resumeOnShow = true; stop(true); } }
     else if (resumeOnShow) { resumeOnShow = false; start(); }
+  });
+
+  ['editor', 'confirmDlg'].forEach(function (id) {
+    var d = $(id);
+    d.addEventListener('click', function (e) { if (e.target === d) { d.returnValue = 'cancel'; d.close(); } });
   });
 
   // ---------- 初始化 ----------

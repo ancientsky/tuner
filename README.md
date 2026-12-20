@@ -22,6 +22,14 @@
 3. 彈單一條空弦：偏低就調高，偏高就調低，到綠色「準了」為止。
 4. 想安裝：Chrome 右上角選單 → 「加到主畫面」。
 
+## 資安與隱私
+
+- 沒有使用任何外部 library、CDN、字型或分析工具，也不需要安裝套件（沒有 package.json）。
+- 設有 Content-Security-Policy：只允許載入同源的程式、樣式、圖片，禁止 inline script 與任何對外連線。
+- 畫面內容一律用 DOM API 與 `textContent` 產生，不使用 `innerHTML`；自訂調弦名稱只會以純文字顯示。讀取 localStorage 時會檢查格式。
+- 麥克風聲音只在瀏覽器本機分析，不錄音、不上傳。
+- Service worker 只快取同源、且位於本應用範圍內的靜態檔。
+
 ## 偵測方法
 
 - McLeod 音高法（MPM，NSDF）加拋物線內插，視窗 8192 點（48 kHz 約 170 ms），最低可偵測到約 40–50 Hz，C2 等極低調弦也可以。
@@ -39,6 +47,7 @@ manifest.webmanifest  sw.js           PWA
 icons/                                圖示（tools/make_icons.py 產生）
 test/pitch.test.js                    偵測器單元測試：node test/pitch.test.js
 test/e2e.cjs                          無頭 Chrome 檢查（manifest、離線、假麥克風）
+screenshots/                          本機截圖（不納入版本控制）
 ```
 
 ## 本機測試

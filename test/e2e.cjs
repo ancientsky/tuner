@@ -106,12 +106,12 @@ async function launch(port, extra) {
   await q(`(() => { document.getElementById('edName').value = '改名'; document.getElementById('edAdd').click(); document.getElementById('editorForm').requestSubmit(); })()`);
   st = JSON.parse(await q(`localStorage.getItem('tuner.v1')`));
   ok(st.custom[0].name === '改名' && st.custom[0].strings.length === 7, '編輯名稱並加一條弦');
-  await q(`window.confirm = () => true; document.getElementById('btnDelete').click()`);
+  await q(`(async () => { document.getElementById('btnDelete').click(); await new Promise(r => setTimeout(r, 300)); document.getElementById('confirmYes').click(); await new Promise(r => setTimeout(r, 300)); })()`);
   st = JSON.parse(await q(`localStorage.getItem('tuner.v1')`));
   ok(st.custom.length === 0 && st.selected === 'gtr-std', '刪除自訂調弦');
   await q(`(() => { const a = document.getElementById('a4'); a.value = 432; a.dispatchEvent(new Event('change')); })()`);
   st = JSON.parse(await q(`localStorage.getItem('tuner.v1')`));
-  ok(st.a4 === 432 && (await q(`document.querySelector('.sbtn small').textContent`)).includes('80.9'), 'A4 = 432 已儲存且 E2 顯示 80.9 Hz');
+  ok(st.a4 === 432 && (await q(`document.querySelector('.sbtn .shz').textContent`)).includes('80.9'), 'A4 = 432 已儲存且 E2 顯示 80.9 Hz');
   c.close();
   console.log(fails ? `\n${fails} 項失敗` : '\n全部通過'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

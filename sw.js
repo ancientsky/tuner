@@ -1,5 +1,5 @@
 /* Service worker：預先快取全部靜態檔，離線可用。改檔案時請同步更新 VERSION。 */
-const VERSION = 'tuner-v1';
+const VERSION = 'tuner-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'pitch.js', 'tuning.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
@@ -11,10 +11,12 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  // 只處理同源、且在本 service worker 範圍內的 GET 靜態資源
+  if (req.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+      if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
       return res;
     }).catch(() => req.mode === 'navigate' ? caches.match('index.html') : Response.error()))
   );
