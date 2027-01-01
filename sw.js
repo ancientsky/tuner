@@ -1,5 +1,5 @@
 /* Service worker：預先快取全部靜態檔，離線可用。改檔案時請同步更新 VERSION。 */
-const VERSION = 'tuner-v2';
+const VERSION = 'tuner-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'pitch.js', 'tuning.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
