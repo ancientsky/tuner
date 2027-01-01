@@ -20,6 +20,9 @@
     var rmsMin = o.rmsMin == null ? 0.002 : o.rmsMin;
     var N = buf.length;
     var tauMin = Math.max(2, Math.floor(sr / fmax));
+    // 另外檢查到 2000 Hz：超過 fmax 的音若有明確的較短週期，回報真實頻率。
+    var highMax = Math.max(fmax, 2000);
+    var scanMin = Math.max(2, Math.floor(sr / highMax));
     var tauMax = Math.min(Math.ceil(sr / fmin), (N >> 1) - 1);
     var W = N - tauMax; // 每個 lag 都用相同長度的視窗
 
@@ -40,7 +43,7 @@
       if (t > 0) { // 視窗 [0,W) 的 x[j+t]^2 總和：滑動一格
         b += x[W - 1 + t] * x[W - 1 + t] - x[t - 1] * x[t - 1];
       }
-      if (t < tauMin - 1) continue;
+      if (t < scanMin - 1) continue;
       var r = 0;
       for (j = 0; j < W; j++) r += x[j] * x[j + t];
       mTau = a + b;
@@ -49,8 +52,21 @@
 
     // 挑峰：每段正值區間取一個最大值
     var peaks = [], maxVal = -1;
-    var pos = tauMin;
-    while (pos < tauMax && nsdf[pos] > 0) pos++; // 跳過第一段正值（τ 很小時）
+    var pos = scanMin;
+    // 只有從 tau=0 延續過來的正值區才需要跳過。
+    // 若開始位置已在某個週期峰內，保留該峰。
+    var initial = nsdf[pos] > 0;
+    if (initial) {
+      for (var q = scanMin - 1; q >= 1; q--) {
+        var corr = 0;
+        if (q === scanMin - 1) corr = nsdf[q];
+        else for (j = 0; j < W; j++) corr += x[j] * x[j + q];
+        if (corr <= 0) { initial = false; break; }
+      }
+    }
+    if (initial) {
+      while (pos < tauMax && nsdf[pos] > 0) pos++;
+    }
     while (pos < tauMax) {
       while (pos < tauMax && nsdf[pos] <= 0) pos++;
       var best = -1, bestV = -1;
@@ -62,15 +78,37 @@
     }
     if (!peaks.length) return { freq: 0, clarity: 0, rms: rms };
 
-    var thr = k * maxVal, pk = peaks[0];
-    for (i = 0; i < peaks.length; i++) if (nsdf[peaks[i]] >= thr) { pk = peaks[i]; break; }
+    // 範圍內維持原本的選峰方式，避免低音弦誤判為高八度。
+    var inPeaks = [];
+    maxVal = -1;
+    for (i = 0; i < peaks.length; i++) {
+      if (peaks[i] >= tauMin) { inPeaks.push(peaks[i]); if (nsdf[peaks[i]] > maxVal) maxVal = nsdf[peaks[i]]; }
+    }
+    var pk = -1, above = false;
+    if (inPeaks.length) {
+      var thr = k * maxVal;
+      pk = inPeaks[0];
+      for (i = 0; i < inPeaks.length; i++) if (nsdf[inPeaks[i]] >= thr) { pk = inPeaks[i]; break; }
+    }
+    // 超過預設上限的音：若所選週期是較短週期的整數倍，回報真實頻率。
+    for (i = 0; i < peaks.length; i++) {
+      var hp = peaks[i];
+      if (hp >= tauMin) break;
+      if (pk < 0) {
+        if (nsdf[hp] >= clarityMin) { pk = hp; above = true; break; }
+      } else if (nsdf[hp] >= k * maxVal && nsdf[hp] >= clarityMin) {
+        var mult = Math.round(pk / hp);
+        if (mult >= 2 && Math.abs(pk / hp - mult) <= 0.02 * mult) { pk = hp; above = true; break; }
+      }
+    }
+    if (pk < 0) return { freq: 0, clarity: 0, rms: rms };
 
     // 拋物線內插
     var y0 = nsdf[pk - 1], y1 = nsdf[pk], y2 = nsdf[pk + 1];
     var den = y0 - 2 * y1 + y2, shift = den !== 0 ? 0.5 * (y0 - y2) / den : 0;
     var tau = pk + shift, clarity = y1 - 0.25 * (y0 - y2) * shift;
     var freq = sr / tau;
-    if (clarity < clarityMin || freq < fmin || freq > fmax) return { freq: 0, clarity: clarity, rms: rms };
+    if (clarity < clarityMin || freq < fmin || freq > (above ? highMax : fmax)) return { freq: 0, clarity: clarity, rms: rms };
     return { freq: freq, clarity: clarity, rms: rms };
   }
 

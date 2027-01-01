@@ -35,7 +35,7 @@
 - McLeod 音高法（MPM，NSDF）加拋物線內插，視窗 8192 點（48 kHz 約 170 ms），最低可偵測到約 40–50 Hz，C2 等極低調弦也可以。
 - 麥克風關閉 echoCancellation、noiseSuppression、autoGainControl。
 - 取最近 5 個讀數的中位數來平滑，音量太小或不夠像週期波形（clarity 低於 0.8）時不顯示。
-- 偵測的頻率上限依所選調弦的最高弦自動收斂，以避免高八度誤判。
+- 偵測的頻率範圍依所選調弦設定，以避免高八度誤判；超過範圍上限、但有明確週期的音（最高 2000 Hz）會顯示真實頻率。
 
 ## 檔案
 
@@ -46,6 +46,7 @@ tuning.js                             調弦、音名與 cents 換算
 manifest.webmanifest  sw.js           PWA
 icons/                                圖示（tools/make_icons.py 產生）
 test/pitch.test.js                    偵測器單元測試：node test/pitch.test.js
+test/pitch-range.test.js              各預設調弦與頻率上限附近的回歸測試：node test/pitch-range.test.js
 test/e2e.cjs                          無頭 Chrome 檢查（manifest、離線、假麥克風）
 screenshots/                          本機截圖（不納入版本控制）
 ```
@@ -55,6 +56,7 @@ screenshots/                          本機截圖（不納入版本控制）
 ```
 python3 -m http.server 8765        # 在此資料夾內
 node test/pitch.test.js
+node test/pitch-range.test.js
 node test/e2e.cjs http://localhost:8765/
 ```
 
